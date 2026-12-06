@@ -19,7 +19,27 @@ jobs:
       - run: npm install
       - run: npx cap add android
       - name: Pakai keystore tetap (supaya APK bisa di-update tanpa uninstall)
-        run: mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
+        run: |
+          cat >> android/app/build.gradle <<'EOF'
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file("../../debug.keystore")
+                      storeType "pkcs12"
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.debug
+                  }
+              }
+          }
+          EOF
+          tail -20 android/app/build.gradle
       - name: Naikkan versionCode
         run: |
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
@@ -37,6 +57,10 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
       - name: Siapkan file APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk MHG4U.apk
+      - name: Cek kunci tanda tangan APK (gagal kalau bukan keystore tetap)
+        run: |
+          keytool -printcert -jarfile MHG4U.apk | tee cert.txt
+          grep -q "C1:57:EB:3B:D5:B4:48:59:31:3B:13:F2:D1:D2:18:E4:D1:F7:65:46:77:47:C9:E7:60:6B:57:3B:65:3C:7E:34" cert.txt
       - name: Rilis APK
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
